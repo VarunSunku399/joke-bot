@@ -1,0 +1,791 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Joke Scheduler — Discord Automation</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        /* --- Reset & Base --- */
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+        :root {
+            --bg-primary: #07070d;
+            --bg-secondary: #0e0e18;
+            --bg-card: rgba(255, 255, 255, 0.03);
+            --bg-card-hover: rgba(255, 255, 255, 0.06);
+            --border: rgba(255, 255, 255, 0.07);
+            --border-hover: rgba(255, 255, 255, 0.14);
+            --text-primary: #f1f5f9;
+            --text-secondary: #94a3b8;
+            --text-muted: #475569;
+            --accent-gradient: linear-gradient(135deg, #7c3aed, #a855f7, #c084fc);
+            --accent-solid: #a855f7;
+            --accent-glow: rgba(168, 85, 247, 0.25);
+            --success: #34d399;
+            --success-glow: rgba(52, 211, 153, 0.2);
+            --danger: #f87171;
+            --danger-glow: rgba(248, 113, 113, 0.2);
+            --gold: #fbbf24;
+            --radius: 16px;
+            --radius-sm: 10px;
+            --transition: 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        body {
+            font-family: 'Inter', -apple-system, sans-serif;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        /* --- Ambient Background --- */
+        body::before {
+            content: '';
+            position: fixed;
+            top: -30%;
+            left: -10%;
+            width: 500px;
+            height: 500px;
+            background: radial-gradient(circle, rgba(124, 58, 237, 0.08) 0%, transparent 70%);
+            pointer-events: none;
+            z-index: 0;
+        }
+        body::after {
+            content: '';
+            position: fixed;
+            bottom: -20%;
+            right: -10%;
+            width: 600px;
+            height: 600px;
+            background: radial-gradient(circle, rgba(168, 85, 247, 0.06) 0%, transparent 70%);
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        /* --- Layout --- */
+        .app {
+            position: relative;
+            z-index: 1;
+            max-width: 1100px;
+            margin: 0 auto;
+            padding: 40px 24px 60px;
+        }
+
+        /* --- Header --- */
+        .header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 48px;
+            flex-wrap: wrap;
+            gap: 20px;
+        }
+
+        .header-left h1 {
+            font-size: 28px;
+            font-weight: 800;
+            letter-spacing: -0.5px;
+            background: var(--accent-gradient);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .header-left p {
+            color: var(--text-secondary);
+            font-size: 14px;
+            margin-top: 4px;
+            font-weight: 400;
+        }
+
+        .btn-post-now {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 12px 28px;
+            background: var(--accent-gradient);
+            color: #fff;
+            border: none;
+            border-radius: 50px;
+            font-family: inherit;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: var(--transition);
+            box-shadow: 0 4px 24px var(--accent-glow);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .btn-post-now::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background: linear-gradient(135deg, rgba(255,255,255,0.15), transparent);
+            opacity: 0;
+            transition: var(--transition);
+        }
+
+        .btn-post-now:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 32px var(--accent-glow);
+        }
+
+        .btn-post-now:hover::before { opacity: 1; }
+
+        .btn-post-now:active { transform: translateY(0); }
+
+        .btn-post-now:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .btn-post-now .spinner {
+            display: none;
+            width: 16px;
+            height: 16px;
+            border: 2px solid rgba(255,255,255,0.3);
+            border-top-color: #fff;
+            border-radius: 50%;
+            animation: spin 0.6s linear infinite;
+        }
+
+        .btn-post-now.loading .spinner { display: inline-block; }
+        .btn-post-now.loading .btn-text { display: none; }
+
+        /* --- Grid --- */
+        .grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 28px;
+            align-items: start;
+        }
+
+        @media (max-width: 768px) {
+            .grid { grid-template-columns: 1fr; }
+        }
+
+        /* --- Cards --- */
+        .card {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 28px;
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            transition: var(--transition);
+        }
+
+        .card:hover {
+            border-color: var(--border-hover);
+            background: var(--bg-card-hover);
+        }
+
+        .card-title {
+            font-size: 13px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 1.2px;
+            color: var(--text-secondary);
+            margin-bottom: 24px;
+        }
+
+        /* --- Schedule Form --- */
+        .form-group {
+            margin-bottom: 20px;
+        }
+
+        .form-group label {
+            display: block;
+            font-size: 13px;
+            font-weight: 500;
+            color: var(--text-secondary);
+            margin-bottom: 8px;
+        }
+
+        .time-input {
+            width: 100%;
+            padding: 14px 16px;
+            background: var(--bg-secondary);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            color: var(--text-primary);
+            font-family: inherit;
+            font-size: 18px;
+            font-weight: 600;
+            letter-spacing: 1px;
+            outline: none;
+            transition: var(--transition);
+        }
+
+        .time-input:focus {
+            border-color: var(--accent-solid);
+            box-shadow: 0 0 0 3px var(--accent-glow);
+        }
+
+        /* Toggle */
+        .toggle-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 14px 16px;
+            background: var(--bg-secondary);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+        }
+
+        .toggle-label {
+            font-size: 14px;
+            font-weight: 500;
+        }
+
+        .toggle-sub {
+            font-size: 12px;
+            color: var(--text-muted);
+            margin-top: 2px;
+        }
+
+        .toggle {
+            position: relative;
+            width: 48px;
+            height: 26px;
+            flex-shrink: 0;
+        }
+
+        .toggle input {
+            opacity: 0;
+            width: 0;
+            height: 0;
+        }
+
+        .toggle-track {
+            position: absolute;
+            inset: 0;
+            background: var(--bg-primary);
+            border: 1px solid var(--border);
+            border-radius: 99px;
+            cursor: pointer;
+            transition: var(--transition);
+        }
+
+        .toggle-track::after {
+            content: '';
+            position: absolute;
+            top: 3px;
+            left: 3px;
+            width: 18px;
+            height: 18px;
+            background: var(--text-secondary);
+            border-radius: 50%;
+            transition: var(--transition);
+        }
+
+        .toggle input:checked + .toggle-track {
+            background: var(--accent-solid);
+            border-color: var(--accent-solid);
+        }
+
+        .toggle input:checked + .toggle-track::after {
+            transform: translateX(22px);
+            background: #fff;
+        }
+
+        .btn-schedule {
+            width: 100%;
+            padding: 14px;
+            background: var(--bg-secondary);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            color: var(--text-primary);
+            font-family: inherit;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: var(--transition);
+            margin-top: 4px;
+        }
+
+        .btn-schedule:hover {
+            border-color: var(--accent-solid);
+            background: rgba(168, 85, 247, 0.08);
+            color: var(--accent-solid);
+        }
+
+        .btn-schedule:active {
+            transform: scale(0.98);
+        }
+
+        /* --- Schedules List --- */
+        .schedules-list {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .schedule-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 16px;
+            background: var(--bg-secondary);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            transition: var(--transition);
+            animation: slideIn 0.3s ease-out;
+        }
+
+        .schedule-item:hover {
+            border-color: var(--border-hover);
+        }
+
+        .schedule-info {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+        }
+
+        .schedule-time {
+            font-size: 22px;
+            font-weight: 700;
+            letter-spacing: 0.5px;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .schedule-meta {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+
+        .schedule-type {
+            font-size: 12px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.8px;
+        }
+
+        .schedule-type.daily {
+            color: var(--accent-solid);
+        }
+
+        .schedule-type.once {
+            color: var(--gold);
+        }
+
+        .schedule-next {
+            font-size: 11px;
+            color: var(--text-muted);
+        }
+
+        .btn-cancel {
+            padding: 8px 14px;
+            background: transparent;
+            border: 1px solid rgba(248, 113, 113, 0.2);
+            border-radius: 8px;
+            color: var(--danger);
+            font-family: inherit;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: var(--transition);
+        }
+
+        .btn-cancel:hover {
+            background: var(--danger-glow);
+            border-color: var(--danger);
+        }
+
+        .empty-state {
+            text-align: center;
+            padding: 40px 20px;
+            color: var(--text-muted);
+        }
+
+        .empty-state .empty-icon {
+            font-size: 36px;
+            margin-bottom: 12px;
+            opacity: 0.5;
+        }
+
+        .empty-state p {
+            font-size: 14px;
+            line-height: 1.6;
+        }
+
+        /* --- Recent Posts (full width below grid) --- */
+        .recent-section {
+            margin-top: 28px;
+        }
+
+        .recent-list {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .recent-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+            padding: 14px 16px;
+            background: var(--bg-secondary);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            animation: slideIn 0.3s ease-out;
+        }
+
+        .recent-joke {
+            font-size: 13px;
+            color: var(--text-secondary);
+            line-height: 1.5;
+            flex: 1;
+        }
+
+        .recent-time {
+            font-size: 11px;
+            color: var(--text-muted);
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+
+        /* --- Status Dot --- */
+        .status-bar {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 10px 16px;
+            background: rgba(52, 211, 153, 0.06);
+            border: 1px solid rgba(52, 211, 153, 0.12);
+            border-radius: 50px;
+            margin-bottom: 28px;
+            width: fit-content;
+        }
+
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            background: var(--success);
+            border-radius: 50%;
+            animation: pulse 2s ease-in-out infinite;
+        }
+
+        .status-text {
+            font-size: 12px;
+            font-weight: 500;
+            color: var(--success);
+        }
+
+        /* --- Toast --- */
+        .toast-container {
+            position: fixed;
+            bottom: 24px;
+            right: 24px;
+            z-index: 999;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .toast {
+            padding: 14px 20px;
+            background: var(--bg-secondary);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            color: var(--text-primary);
+            font-size: 13px;
+            font-weight: 500;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+            animation: toastIn 0.35s ease-out;
+            backdrop-filter: blur(12px);
+            max-width: 360px;
+        }
+
+        .toast.success { border-left: 3px solid var(--success); }
+        .toast.error { border-left: 3px solid var(--danger); }
+
+        .toast.fade-out {
+            animation: toastOut 0.3s ease-in forwards;
+        }
+
+        /* --- Animations --- */
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; box-shadow: 0 0 0 0 var(--success-glow); }
+            50% { opacity: 0.6; box-shadow: 0 0 0 6px transparent; }
+        }
+
+        @keyframes slideIn {
+            from { opacity: 0; transform: translateY(8px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        @keyframes toastIn {
+            from { opacity: 0; transform: translateX(20px); }
+            to { opacity: 1; transform: translateX(0); }
+        }
+
+        @keyframes toastOut {
+            from { opacity: 1; transform: translateX(0); }
+            to { opacity: 0; transform: translateX(20px); }
+        }
+
+        /* --- Scrollbar --- */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 99px; }
+    </style>
+</head>
+<body>
+    <div class="app">
+        <!-- Header -->
+        <header class="header">
+            <div class="header-left">
+                <h1>Joke Scheduler</h1>
+                <p>Automate jokes to your Discord channel</p>
+            </div>
+            <button class="btn-post-now" id="btn-post-now" onclick="postNow()">
+                <span class="spinner"></span>
+                <span class="btn-text">&#9889; Post a Joke Now</span>
+            </button>
+        </header>
+
+        <!-- Status -->
+        <div class="status-bar">
+            <div class="status-dot"></div>
+            <span class="status-text">Scheduler Active</span>
+        </div>
+
+        <!-- Main Grid -->
+        <div class="grid">
+            <!-- Schedule Form -->
+            <div class="card">
+                <div class="card-title">New Schedule</div>
+                <div class="form-group">
+                    <label for="time-input">Time (24-hour)</label>
+                    <input type="time" id="time-input" class="time-input" value="09:00">
+                </div>
+                <div class="form-group">
+                    <div class="toggle-row">
+                        <div>
+                            <div class="toggle-label">Repeat Daily</div>
+                            <div class="toggle-sub">Runs every day at this time</div>
+                        </div>
+                        <label class="toggle">
+                            <input type="checkbox" id="recurring-toggle" checked>
+                            <span class="toggle-track"></span>
+                        </label>
+                    </div>
+                </div>
+                <button class="btn-schedule" onclick="addSchedule()">Add Schedule</button>
+            </div>
+
+            <!-- Active Schedules -->
+            <div class="card">
+                <div class="card-title">Active Schedules</div>
+                <div class="schedules-list" id="schedules-list">
+                    <!-- Populated by JS -->
+                </div>
+            </div>
+        </div>
+
+        <!-- Recent Posts -->
+        <div class="card recent-section">
+            <div class="card-title">Recent Posts</div>
+            <div class="recent-list" id="recent-list">
+                <!-- Populated by JS -->
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Container -->
+    <div class="toast-container" id="toast-container"></div>
+
+    <script>
+        // --- Toast Notifications ---
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            toast.className = `toast ${type}`;
+            toast.textContent = message;
+            container.appendChild(toast);
+
+            setTimeout(() => {
+                toast.classList.add('fade-out');
+                setTimeout(() => toast.remove(), 300);
+            }, 3500);
+        }
+
+        // --- Load Schedules ---
+        async function loadSchedules() {
+            try {
+                const res = await fetch('/api/schedules');
+                const schedules = await res.json();
+                renderSchedules(schedules);
+            } catch (e) {
+                console.error('Failed to load schedules:', e);
+            }
+        }
+
+        function renderSchedules(schedules) {
+            const list = document.getElementById('schedules-list');
+
+            if (schedules.length === 0) {
+                list.innerHTML = `
+                    <div class="empty-state">
+                        <div class="empty-icon">&#128337;</div>
+                        <p>No scheduled jokes yet.<br>Create one to get started!</p>
+                    </div>
+                `;
+                return;
+            }
+
+            list.innerHTML = schedules.map(s => `
+                <div class="schedule-item" id="schedule-${s.id}">
+                    <div class="schedule-info">
+                        <div class="schedule-time">${s.time}</div>
+                        <div class="schedule-meta">
+                            <div class="schedule-type ${s.recurring ? 'daily' : 'once'}">
+                                ${s.recurring ? 'Daily' : 'One-time'}
+                            </div>
+                            ${s.next_run ? `<div class="schedule-next">Next: ${s.next_run}</div>` : ''}
+                        </div>
+                    </div>
+                    <button class="btn-cancel" onclick="cancelSchedule('${s.id}')">Cancel</button>
+                </div>
+            `).join('');
+        }
+
+        // --- Load Recent Posts ---
+        async function loadRecent() {
+            try {
+                const res = await fetch('/api/recent');
+                const posts = await res.json();
+                renderRecent(posts);
+            } catch (e) {
+                console.error('Failed to load recent:', e);
+            }
+        }
+
+        function renderRecent(posts) {
+            const list = document.getElementById('recent-list');
+
+            if (posts.length === 0) {
+                list.innerHTML = `
+                    <div class="empty-state">
+                        <div class="empty-icon">&#128172;</div>
+                        <p>No jokes posted yet this session.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            list.innerHTML = posts.map(p => `
+                <div class="recent-item">
+                    <div class="recent-joke">${escapeHtml(p.joke)}</div>
+                    <div class="recent-time">${p.posted_at}</div>
+                </div>
+            `).join('');
+        }
+
+        // --- Add Schedule ---
+        async function addSchedule() {
+            const timeInput = document.getElementById('time-input');
+            const recurringToggle = document.getElementById('recurring-toggle');
+            const time = timeInput.value;
+
+            if (!time) {
+                showToast('Please select a time.', 'error');
+                return;
+            }
+
+            try {
+                const res = await fetch('/api/schedule', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        time: time,
+                        recurring: recurringToggle.checked
+                    })
+                });
+
+                if (!res.ok) {
+                    const err = await res.json();
+                    showToast(err.error || 'Failed to add schedule.', 'error');
+                    return;
+                }
+
+                const schedule = await res.json();
+                showToast(`Scheduled ${schedule.recurring ? 'daily' : 'one-time'} joke at ${schedule.time}`);
+                loadSchedules();
+            } catch (e) {
+                showToast('Network error. Is the server running?', 'error');
+            }
+        }
+
+        // --- Cancel Schedule ---
+        async function cancelSchedule(id) {
+            try {
+                const item = document.getElementById(`schedule-${id}`);
+                if (item) {
+                    item.style.opacity = '0.4';
+                    item.style.pointerEvents = 'none';
+                }
+
+                await fetch(`/api/cancel/${id}`, { method: 'DELETE' });
+                showToast('Schedule cancelled.');
+                loadSchedules();
+            } catch (e) {
+                showToast('Failed to cancel schedule.', 'error');
+            }
+        }
+
+        // --- Post Now ---
+        async function postNow() {
+            const btn = document.getElementById('btn-post-now');
+            btn.classList.add('loading');
+            btn.disabled = true;
+
+            try {
+                const res = await fetch('/api/post-now', { method: 'POST' });
+                const data = await res.json();
+                if (!res.ok) {
+                    showToast('Error: ' + (data.error || 'Unknown error'), 'error');
+                    return;
+                }
+                showToast('Joke posted to Discord!');
+                loadRecent();
+            } catch (e) {
+                showToast('Network error: ' + e.message, 'error');
+            } finally {
+                btn.classList.remove('loading');
+                btn.disabled = false;
+            }
+        }
+
+        // --- Util ---
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        // --- Init ---
+        loadSchedules();
+        loadRecent();
+
+        // Auto-refresh every 30 seconds
+        setInterval(() => {
+            loadSchedules();
+            loadRecent();
+        }, 30000);
+    </script>
+</body>
+</html>
